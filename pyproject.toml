@@ -6,8 +6,12 @@ readme = "README.md"
 authors = [
     { name = "Vasu Gupta", email = "vasugupta1@gmail.com" }
 ]
-requires-python = ">=3.13"
-dependencies = []
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "unsloth>=2026.11.3",
+    "torch",
+    "torchvision",
+]
 
 [project.scripts]
 finetune = "finetune:main"
@@ -15,3 +19,13 @@ finetune = "finetune:main"
 [build-system]
 requires = ["uv_build>=0.13.5,<0.14.0"]
 build-backend = "uv_build"
+
+[[tool.uv.index]]
+name = "pytorch-rocm"
+url = "https://download.pytorch.org/whl/rocm7.2"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-rocm" }
+torchvision = { index = "pytorch-rocm" }
+
