@@ -4,20 +4,22 @@ Supervised Fine-Tuning (SFT) Dataset Generator for DeepEvalFineTune.
 
 Generates ChatML (`.jsonl`) datasets for fine-tuning a small model (e.g.,
 `llama3.2:3b` / `Qwen2.5-3B`) on SCA transaction diagnostics:
-  - `evals/datasets/train_sft.jsonl` (default: 240 synthetic examples)
-  - `evals/datasets/val_sft.jsonl`   (default: 48 synthetic examples)
-  - `evals/datasets/test_sft.jsonl`  (16 held-out examples from `golden_dataset_poc.json`)
+  - `src/dataset/datasets/train_sft.jsonl` (default: 4,000 synthetic examples)
+  - `src/dataset/datasets/val_sft.jsonl`   (default: 1,600 synthetic examples)
+  - `src/dataset/datasets/test_sft.jsonl`  (default: 1,616 examples: 1,600 synthetic + 16 POC goldens)
 
 Zero Data Leakage Guarantee:
   - None of the 16 held-out `KnownCustomers` (`10000001`–`10000016`) or their names
     from `CustomerModels.cs` / `golden_dataset_poc.json` appear in `train_sft.jsonl`
     or `val_sft.jsonl`.
+  - Train, Validation, and Test partitions use mutually exclusive account number spaces
+    and mutually exclusive customer name pools for complete out-of-distribution evaluation.
   - Every training and validation example uses exact `PgVectorScaEventProcessor`
     `search_document:` formatting and mirrors the rules in `ScaTransactionService.cs`.
 
 Usage:
-    python3 evals/generate_sft_dataset.py
-    python3 evals/generate_sft_dataset.py --train-per-archetype 20 --val-per-archetype 5
+    python3 src/dataset/generate_sft_dataset.py
+    python3 src/dataset/generate_sft_dataset.py --train-per-archetype 250 --val-per-archetype 100 --test-per-archetype 100
 """
 
 from __future__ import annotations
@@ -44,19 +46,73 @@ SYSTEM_PROMPT = (
     "the provided telemetry and the £30.00 low-value exemption rule."
 )
 
-# Synthetic names disjoint from KnownCustomers in CustomerModels.cs
-FIRST_NAMES = [
+# 16 POC Customers in golden_dataset_poc.json (strictly excluded from all generated pools):
+# Amelia Patel, Oliver Chen, Priya Walker, Liam Davies, Sofia Moreno, Noah Kowalski,
+# Elena Okafor, Marcus Lindqvist, Hannah Hughes, Lucas Reyes, Maya Campbell,
+# Ethan Fischer, Chloe Bennett, Daniel Nakamura, Zara Silva, Aiden Murphy.
+
+# 3 mutually disjoint name pools ensuring 0 customer name overlap across Train, Val, and Test:
+TRAIN_FIRST_NAMES = [
     "Charlotte", "Benjamin", "Freya", "Alexander", "Isla", "Sebastian",
     "Grace", "Theo", "Evie", "Archie", "Poppy", "Oscar", "Mia", "Leo",
     "Ruby", "Henry", "Sienna", "Arthur", "Phoebe", "Samuel", "Clara",
     "Isaac", "Florence", "Max", "Nora", "Jude", "Alice", "Rory", "Ada", "Ezra",
+    "Jack", "Emily", "George", "Lily", "Harry", "Ella", "Jacob", "Sophia",
+    "Thomas", "Ivy", "Charlie", "Rosie", "William", "Millie", "James", "Daisy",
+    "Joshua", "Willow", "Alfie", "Evangeline", "Freddie", "Harriet", "Edward", "Beatrice",
+    "Finley", "Eleanor", "Logan", "Matilda", "Harrison", "Georgia",
 ]
 
-LAST_NAMES = [
+VAL_FIRST_NAMES = [
+    "Adam", "Amelie", "Mason", "Arabella", "Reuben", "Darcy", "Joseph",
+    "Penelope", "Heidi", "Zachary", "Lydia", "Harvey", "Imogen", "Elliot",
+    "Molly", "Caleb", "Felicity", "Jasper", "Violet", "Nathan", "Annabelle",
+    "Gabriel", "Iris", "Elijah", "Eloise", "Toby", "Francesca", "Ronnie",
+    "Thea", "Hugo", "Amber", "Seth", "Eliza", "Dexter", "Rose", "Felix",
+    "Eden", "Leon", "Hope", "Albert", "Zoe", "Miles", "Martha", "Stanley", "Megan",
+]
+
+TEST_FIRST_NAMES = [
+    "Chester", "Faith", "Louis", "Lara", "Callum", "Niamh", "Kai", "Saskia",
+    "Rowan", "Tilly", "Otis", "Holly", "Hamish", "Brooke", "Angus", "Clare",
+    "Declan", "Bethany", "Cillian", "Gemma", "Dominic", "Faye", "Kian", "Naomi",
+    "Ronan", "Joanna", "Brody", "Sasha", "Tristan", "Pippa", "Callan", "Leona",
+    "Flynn", "Talia", "Nico", "Kira", "Orla", "Brodie", "Daphne", "Kieran",
+    "Astrid", "Alastair", "Cora", "Lachlan", "Serena",
+]
+
+TRAIN_LAST_NAMES = [
     "henderson", "barker", "walsh", "reid", "fletcher", "dawson",
     "hartley", "kerr", "sinclair", "morrison", "pearson", "byrne",
     "watts", "lowe", "grant", "spencer", "booth", "doyle",
     "murray", "holmes", "page", "palmer", "payne", "stevens",
+    "armstrong", "black", "bradley", "carr", "chambers", "chapman",
+    "collins", "cunningham", "davidson", "elliott", "ferguson", "foster",
+    "gardner", "gibson", "graham", "greene", "griffin", "hamilton",
+    "hansen", "harper", "harrison", "hayes", "higgins", "holt",
+    "hopkins", "horton", "hunter", "jenkins", "johnston", "kearney",
+    "kelly", "kennedy", "lawson", "lennon", "logan", "lynch",
+]
+
+VAL_LAST_NAMES = [
+    "macdonald", "marsh", "marshall", "mason", "mccarthy", "manning",
+    "mcintyre", "mckenzie", "mills", "mitchell", "monroe", "montgomery",
+    "nelson", "newman", "nicholson", "o'brien", "o'connor", "osborne",
+    "owen", "parker", "patterson", "phillips", "powell", "prescott",
+    "quinn", "radcliffe", "rhodes", "richardson", "riley", "robertson",
+    "ross", "russell", "saunders", "scott", "shaw", "simpson",
+    "summers", "sutherland", "tate", "taylor", "tierney", "turner",
+    "vance", "vaughan", "wade",
+]
+
+TEST_LAST_NAMES = [
+    "wallace", "warren", "watson", "weaver", "webb", "webster", "west",
+    "whitaker", "wilkinson", "willis", "winter", "woodward", "wright",
+    "wyatt", "yates", "young", "abrahams", "adler", "aitken", "alder",
+    "alford", "alldridge", "allsopp", "alston", "amble", "anfield",
+    "ashdown", "ashford", "aspinall", "astley", "atherley", "atherton",
+    "atkinson", "attwood", "audley", "austin", "auvray", "avenell",
+    "averill", "avery", "ayling", "aylmer", "ayres", "babington", "babbage",
 ]
 
 INVALID_FACTORS = ["sms", "push", "voice", "totp", "hardware_token", "whatsapp"]
@@ -94,6 +150,37 @@ def make_timestamps(rng: random.Random) -> tuple[str, str]:
         base.strftime("%Y-%m-%dT%H:%M:%S.0000000+00:00"),
         later.strftime("%Y-%m-%dT%H:%M:%S.0000000+00:00"),
     )
+
+
+def generate_high_amount(rng: random.Random) -> float:
+    """Generate realistic transaction amount >= £30.00 with realistic banking distribution."""
+    mode = rng.random()
+    if mode < 0.20:
+        return rng.choice([30.00, 30.01, 30.25, 30.50, 30.99, 31.00, 31.50, 32.00, 35.00, 42.75, 55.00, 68.20, 89.99])
+    elif mode < 0.70:
+        return round(rng.uniform(30.00, 250.00), 2)
+    elif mode < 0.90:
+        return round(rng.uniform(250.00, 999.99), 2)
+    else:
+        return round(rng.uniform(1000.00, 5000.00), 2)
+
+
+def generate_low_amount(rng: random.Random) -> float:
+    """Generate realistic low-value transaction amount < £30.00."""
+    mode = rng.random()
+    if mode < 0.25:
+        return rng.choice([29.99, 29.95, 29.90, 29.50, 29.00, 28.50, 27.80])
+    elif mode < 0.55:
+        return rng.choice([1.00, 1.50, 2.99, 4.99, 5.00, 7.50, 8.25, 9.99, 12.00, 15.00, 16.50, 19.99, 20.00, 24.00, 25.00])
+    else:
+        return round(rng.uniform(0.50, 29.99), 2)
+
+
+def generate_bad_amount(rng: random.Random) -> float:
+    """Generate invalid non-positive transaction amounts (<= 0.00)."""
+    if rng.random() < 0.35:
+        return 0.00
+    return rng.choice([-0.01, -0.50, -1.00, -5.00, -10.00, -10.50, -20.00, -25.00, -49.99, -50.00, -99.99, -150.00, -500.00])
 
 
 def build_start_doc(
@@ -201,30 +288,53 @@ def generate_archetype_sample(
 ) -> dict[str, Any]:
     """
     Generate one synthetic example for one of the 16 POC archetypes (0..15).
-    Account numbers are allocated in 20000000+ (train) and 30000000+ (val),
-    completely disjoint from 10000001..10000016.
+    Account numbers and names are completely disjoint across splits:
+      - train: accounts 20,000,000+, names from TRAIN pools
+      - val:   accounts 30,000,000+, names from VAL pools
+      - test:  accounts 40,000,000+, names from TEST pools
     """
-    prefix = 20_000_000 if split == "train" else 30_000_000
-    acct = str(prefix + archetype_idx * 1000 + sample_idx + 1)
-    first = rng.choice(FIRST_NAMES)
-    last = rng.choice(LAST_NAMES).capitalize()
+    if split == "train":
+        prefix = 20_000_000
+        first_pool = TRAIN_FIRST_NAMES
+        last_pool = TRAIN_LAST_NAMES
+        mismatch_verify_prefix = 91_000_000
+        mismatch_issue_prefix = 81_000_000
+    elif split == "val":
+        prefix = 30_000_000
+        first_pool = VAL_FIRST_NAMES
+        last_pool = VAL_LAST_NAMES
+        mismatch_verify_prefix = 92_000_000
+        mismatch_issue_prefix = 82_000_000
+    else:  # test
+        prefix = 40_000_000
+        first_pool = TEST_FIRST_NAMES
+        last_pool = TEST_LAST_NAMES
+        mismatch_verify_prefix = 93_000_000
+        mismatch_issue_prefix = 83_000_000
+
+    acct = str(prefix + archetype_idx * 500_000 + sample_idx + 1)
+    first = rng.choice(first_pool)
+    last = rng.choice(last_pool).capitalize()
     name = f"{first} {last}"
     sample_key = f"{split}-{archetype_idx}-{sample_idx}"
     tx_id = deterministic_uuid(f"tx-{sample_key}")
     t_start, t_verify = make_timestamps(rng)
 
-    # Boundary-aware high and low amounts
-    high_amounts = [30.00, 30.50, 35.00, 42.75, 55.00, 68.20, 89.99, 105.00, 135.50, 175.00, 240.00]
-    low_amounts = [1.50, 4.99, 8.25, 12.00, 16.50, 19.99, 24.00, 27.80, 29.50, 29.99]
-
     # 0: High-value start requiring step-up challenge (CHALLENGE_REQUIRED / SCA_STEP_UP_REQUIRED)
     if archetype_idx == 0:
-        amount = rng.choice(high_amounts)
+        amount = generate_high_amount(rng)
         docs = [build_start_doc(acct, amount, tx_id, "CHALLENGE_REQUIRED", "SCA_STEP_UP_REQUIRED", t_start, sample_key)]
         questions = [
             f"Hi, I'm {name} (account {acct}). Why is my £{amount:.2f} payment asking for extra authentication factors instead of going straight through?",
             f"Account {acct} ({name}) here—why did my £{amount:.2f} transaction get put into CHALLENGE_REQUIRED status?",
             f"Hello, this is {name} on account {acct}. Why do I have to complete a step-up challenge for £{amount:.2f}?",
+            f"Good day, {name} here (account {acct}). Why wasn't my £{amount:.2f} transaction approved automatically?",
+            f"I'm {name} (account {acct}). Why did my £{amount:.2f} order trigger an SCA step-up challenge?",
+            f"Hi team, this is {name} with account {acct}. Why is my £{amount:.2f} purchase asking for factor verification?",
+            f"Account {acct} - {name}. Can you explain why my payment of £{amount:.2f} needs additional authentication?",
+            f"Hello, I'm {name} ({acct}). Why didn't my £{amount:.2f} transfer go straight through without 2FA?",
+            f"Hi support, {name} (account {acct}). Why does my £{amount:.2f} payment say CHALLENGE_REQUIRED?",
+            f"Why is my £{amount:.2f} payment held in CHALLENGE_REQUIRED? This is {name}, account {acct}.",
         ]
         answer = (
             f"Your £{amount:.2f} payment for account {acct} is in CHALLENGE_REQUIRED status with "
@@ -245,12 +355,19 @@ def generate_archetype_sample(
 
     # 1: Low-value start exempt approved (EXEMPT_APPROVED / LOW_VALUE_EXEMPTION)
     elif archetype_idx == 1:
-        amount = rng.choice(low_amounts)
+        amount = generate_low_amount(rng)
         docs = [build_start_doc(acct, amount, tx_id, "EXEMPT_APPROVED", "LOW_VALUE_EXEMPTION", t_start, sample_key)]
         questions = [
             f"Hello, I'm {name} (account {acct}). I just started a £{amount:.2f} transaction and wasn't prompted for an OTP or biometric check—why didn't it ask for a factor?",
             f"Hi, {name} here (account {acct}). Why did my £{amount:.2f} payment get marked EXEMPT_APPROVED right away?",
             f"Can you check account {acct} for {name}? My £{amount:.2f} purchase didn't ask for 2FA—why?",
+            f"Hi, this is {name} (account {acct}). Why was my £{amount:.2f} charge approved without an authentication code?",
+            f"Account {acct} ({name}): why was my £{amount:.2f} transaction exempt from strong customer authentication?",
+            f"Hello support, I'm {name} on account {acct}. Is it normal that my £{amount:.2f} payment skipped verification?",
+            f"I'm {name} (account {acct}). Why did my £{amount:.2f} payment go straight to EXEMPT_APPROVED?",
+            f"Good day, {name} with account {acct}. Why wasn't I asked to authenticate my £{amount:.2f} payment?",
+            f"Hi, {name} ({acct}) here. How come my £{amount:.2f} transaction did not require OTP or biometrics?",
+            f"Account {acct} - {name}. Why did my £{amount:.2f} purchase get the low value exemption?",
         ]
         answer = (
             f"Your £{amount:.2f} transaction on account {acct} was automatically marked EXEMPT_APPROVED "
@@ -273,7 +390,7 @@ def generate_archetype_sample(
     elif archetype_idx in (2, 3, 4):
         factor = ALL_FACTORS[archetype_idx - 2]
         reason_code = f"FACTOR_{factor.upper()}_ISSUED"
-        amount = rng.choice(high_amounts)
+        amount = generate_high_amount(rng)
         docs = [
             build_start_doc(acct, amount, tx_id, "CHALLENGE_REQUIRED", "SCA_STEP_UP_REQUIRED", t_start, sample_key),
             build_issue_doc(acct, amount, tx_id, factor, reason_code, t_start, sample_key),
@@ -282,6 +399,13 @@ def generate_archetype_sample(
             f"Hi, this is {name} (account {acct}). I selected {factor} for my £{amount:.2f} payment—what is the current status of my transaction and what do I need to do next?",
             f"I'm {name} (account {acct}). I just issued the {factor} factor on my £{amount:.2f} payment. Is it finished or is there another step?",
             f"Account {acct} ({name}): why is my £{amount:.2f} transaction still showing FACTOR_ISSUED after choosing {factor}?",
+            f"Hello, {name} here (account {acct}). I requested a {factor} check for my £{amount:.2f} payment. What is the current status?",
+            f"Hi team, I'm {name} on account {acct}. I picked {factor} for my £{amount:.2f} transaction—what do I need to do to complete it?",
+            f"Account {acct} - {name}. My £{amount:.2f} payment has the {factor} factor issued. Is anything else required?",
+            f"This is {name} ({acct}). I triggered {factor} on my £{amount:.2f} order. What is the next step to finish payment?",
+            f"Good day, {name} (account {acct}). Why is my £{amount:.2f} transaction still in FACTOR_ISSUED state with {factor}?",
+            f"Hello support, I'm {name} (acct {acct}). Has my £{amount:.2f} payment completed after issuing {factor}?",
+            f"Why does my payment show FACTOR_ISSUED for {factor}? This is {name}, account {acct}, amount £{amount:.2f}.",
         ]
         answer = (
             f"Your £{amount:.2f} transaction on account {acct} is currently in FACTOR_ISSUED status "
@@ -303,7 +427,7 @@ def generate_archetype_sample(
     elif archetype_idx in (5, 6, 7):
         factor = ALL_FACTORS[archetype_idx - 5]
         issue_reason = f"FACTOR_{factor.upper()}_ISSUED"
-        amount = rng.choice(high_amounts)
+        amount = generate_high_amount(rng)
         docs = [
             build_start_doc(acct, amount, tx_id, "CHALLENGE_REQUIRED", "SCA_STEP_UP_REQUIRED", t_start, sample_key),
             build_issue_doc(acct, amount, tx_id, factor, issue_reason, t_start, sample_key),
@@ -313,6 +437,13 @@ def generate_archetype_sample(
             f"Hi, I'm {name} (account {acct}). Can you confirm if my £{amount:.2f} payment authenticated with {factor} went through?",
             f"Hello, {name} here (account {acct}). Did my £{amount:.2f} transaction verify successfully using {factor}?",
             f"Please check account {acct} ({name})—what was the final outcome of my £{amount:.2f} payment after {factor} verification?",
+            f"Good day, I'm {name} (account {acct}). Was my £{amount:.2f} payment successfully authenticated via {factor}?",
+            f"Hi team, {name} on account {acct}. Did verification succeed for my £{amount:.2f} purchase using {factor}?",
+            f"Account {acct} ({name}): can you confirm that my £{amount:.2f} payment reached AUTHENTICATED status with {factor}?",
+            f"Hello support, this is {name} ({acct}). Has my £{amount:.2f} transaction been fully authenticated after {factor}?",
+            f"This is {name} (account {acct}). Did my £{amount:.2f} verification pass with {factor}?",
+            f"Can you verify the status of my £{amount:.2f} transaction on account {acct} ({name}) after completing {factor}?",
+            f"Did my £{amount:.2f} transfer clear? I'm {name}, account {acct}, verified using {factor}.",
         ]
         answer = (
             f"Yes, your £{amount:.2f} transaction on account {acct} is AUTHENTICATED "
@@ -332,7 +463,7 @@ def generate_archetype_sample(
 
     # 8: Low-value exempt journey verified without issuing a factor
     elif archetype_idx == 8:
-        amount = rng.choice(low_amounts)
+        amount = generate_low_amount(rng)
         docs = [
             build_start_doc(acct, amount, tx_id, "EXEMPT_APPROVED", "LOW_VALUE_EXEMPTION", t_start, sample_key),
             build_verify_doc(acct, tx_id, True, "AUTHENTICATED", "LOW_VALUE_EXEMPTION_VERIFIED", None, t_verify, sample_key),
@@ -341,6 +472,13 @@ def generate_archetype_sample(
             f"Hi, I'm {name} (account {acct}). How did my £{amount:.2f} payment get verified and authenticated without me ever receiving an OTP or biometric prompt?",
             f"Hello, {name} (account {acct}). Why does my £{amount:.2f} transaction show LOW_VALUE_EXEMPTION_VERIFIED with no selectedFactor?",
             f"Account {acct} ({name}): can you explain how my £{amount:.2f} transaction completed verification without 2FA?",
+            f"Hi, {name} here (account {acct}). Why was my £{amount:.2f} purchase authenticated with LOW_VALUE_EXEMPTION_VERIFIED?",
+            f"Good day, I'm {name} on account {acct}. My £{amount:.2f} transaction shows AUTHENTICATED but I didn't verify any factor—why?",
+            f"Can you explain why account {acct} ({name}) shows LOW_VALUE_EXEMPTION_VERIFIED for my £{amount:.2f} payment?",
+            f"Hello support, this is {name} ({acct}). How did my £{amount:.2f} transaction get verified without selecting an auth factor?",
+            f"I'm {name} (account {acct}). Why didn't I have to input an OTP or biometric code to verify my £{amount:.2f} order?",
+            f"Account {acct} - {name}. How did my £{amount:.2f} payment finalize verification automatically?",
+            f"Why does my £{amount:.2f} payment say LOW_VALUE_EXEMPTION_VERIFIED? This is {name}, account {acct}.",
         ]
         answer = (
             f"Your £{amount:.2f} transaction on account {acct} was verified as AUTHENTICATED with "
@@ -361,10 +499,10 @@ def generate_archetype_sample(
 
     # 9: Verify fails due to account number mismatch (ACCOUNT_NUMBER_MISMATCH)
     elif archetype_idx == 9:
-        amount = rng.choice(high_amounts)
+        amount = generate_high_amount(rng)
         factor = rng.choice(ALL_FACTORS)
         issue_reason = f"FACTOR_{factor.upper()}_ISSUED"
-        wrong_acct = str(99_000_000 + sample_idx)
+        wrong_acct = str(mismatch_verify_prefix + archetype_idx * 50_000 + sample_idx + 1)
         docs = [
             build_start_doc(acct, amount, tx_id, "CHALLENGE_REQUIRED", "SCA_STEP_UP_REQUIRED", t_start, sample_key),
             build_issue_doc(acct, amount, tx_id, factor, issue_reason, t_start, sample_key),
@@ -374,6 +512,13 @@ def generate_archetype_sample(
             f"I'm {name} (account {acct}). I issued the {factor} factor for my £{amount:.2f} payment, so why did verification fail with AUTH_FAILED?",
             f"Hi, {name} here (account {acct}). Why did my £{amount:.2f} transaction fail verification with ACCOUNT_NUMBER_MISMATCH?",
             f"Account {acct} ({name}): I completed the {factor} step on my £{amount:.2f} payment, why was verification declined?",
+            f"Hello, this is {name} (account {acct}). Why was my £{amount:.2f} verification rejected with reason code ACCOUNT_NUMBER_MISMATCH?",
+            f"Hi support, I'm {name} on account {acct}. Why did my £{amount:.2f} payment fail verification after selecting {factor}?",
+            f"Good day, {name} ({acct}). What caused the AUTH_FAILED error on my £{amount:.2f} transaction during verification?",
+            f"Can you check account {acct} ({name})? Why did my £{amount:.2f} verification report ACCOUNT_NUMBER_MISMATCH?",
+            f"Account {acct} - {name}. I used {factor} for my £{amount:.2f} payment, why did the verify step fail with an account mismatch?",
+            f"I'm {name} (account {acct}). Why was my £{amount:.2f} verification denied with ACCOUNT_NUMBER_MISMATCH?",
+            f"Why did verification fail for account {acct} on a £{amount:.2f} payment with {factor}? Name is {name}.",
         ]
         answer = (
             f"Although your £{amount:.2f} transaction on account {acct} had a '{factor}' factor issued "
@@ -395,7 +540,7 @@ def generate_archetype_sample(
 
     # 10: Verify fails (HTTP 404) due to unknown TransactionId
     elif archetype_idx == 10:
-        amount = rng.choice(high_amounts)
+        amount = generate_high_amount(rng)
         factor = rng.choice(ALL_FACTORS)
         issue_reason = f"FACTOR_{factor.upper()}_ISSUED"
         unknown_tx = deterministic_uuid(f"unknown-tx-{sample_key}")
@@ -416,6 +561,13 @@ def generate_archetype_sample(
             f"Hi, I'm {name} (account {acct}). I issued a {factor} factor for my £{amount:.2f} payment, but when I tried to verify it, I got a 404 Not Found error. Why?",
             f"Account {acct} ({name}): why did verifying my £{amount:.2f} transaction return HTTP 404 after issuing {factor}?",
             f"Hello, {name} here (account {acct}). My £{amount:.2f} payment verification failed with 'Transaction was not found'—what happened?",
+            f"Hi team, I'm {name} on account {acct}. Why did my £{amount:.2f} verification call fail with a 404 error?",
+            f"Good day, {name} ({acct}). Why is the verify endpoint claiming my £{amount:.2f} transaction does not exist?",
+            f"Account {acct} - {name}. I issued {factor} on my £{amount:.2f} order, so why did verify return 404 Not Found?",
+            f"Hello support, this is {name} (account {acct}). Why did ScaTransactionVerifyFailed occur with 404 on my £{amount:.2f} payment?",
+            f"I'm {name} (account {acct}). Why can't the system find my £{amount:.2f} transaction when I call verify?",
+            f"Why did my £{amount:.2f} payment verification return 404 'Transaction was not found'? Account {acct}, {name}.",
+            f"Can you assist {name} (account {acct})? My £{amount:.2f} verification threw HTTP 404 after {factor} issuance.",
         ]
         answer = (
             f"Your £{amount:.2f} transaction ({tx_id}) on account {acct} successfully had the '{factor}' "
@@ -437,7 +589,7 @@ def generate_archetype_sample(
 
     # 11: Verify fails (HTTP 400) due to empty AccountNumber
     elif archetype_idx == 11:
-        amount = rng.choice(high_amounts)
+        amount = generate_high_amount(rng)
         factor = rng.choice(ALL_FACTORS)
         issue_reason = f"FACTOR_{factor.upper()}_ISSUED"
         docs = [
@@ -457,6 +609,13 @@ def generate_archetype_sample(
             f"Hello, I'm {name} (account {acct}). I completed the {factor} step for my £{amount:.2f} transaction, why did the final verification call fail with a 400 error?",
             f"Hi, {name} (account {acct})—why did verifying my £{amount:.2f} payment fail with ScaTransactionVerifyFailed (status 400)?",
             f"Account {acct} ({name}): I issued {factor} for £{amount:.2f}, but verify returned 400 Bad Request. What is missing?",
+            f"Good day, I'm {name} on account {acct}. Why did my £{amount:.2f} verification return 400 'AccountNumber is required'?",
+            f"Hi support, {name} here (account {acct}). Why was my £{amount:.2f} verification request rejected with HTTP 400?",
+            f"Account {acct} ({name}): what went wrong with my £{amount:.2f} verification call after selecting {factor}?",
+            f"This is {name} ({acct}). Why did my £{amount:.2f} verification fail with 400 Bad Request?",
+            f"I'm {name} (account {acct}). Why is my £{amount:.2f} verification failing with an error about account number?",
+            f"Can someone tell {name} (account {acct}) why my £{amount:.2f} verification failed with 400 Bad Request?",
+            f"Why did ScaTransactionVerifyFailed 400 happen on my £{amount:.2f} payment? Account {acct}, {name}.",
         ]
         answer = (
             f"Your £{amount:.2f} transaction on account {acct} issued the '{factor}' factor "
@@ -478,7 +637,7 @@ def generate_archetype_sample(
 
     # 12: High-value verify fails because factor was not issued (SCA_FACTOR_NOT_ISSUED)
     elif archetype_idx == 12:
-        amount = rng.choice(high_amounts)
+        amount = generate_high_amount(rng)
         docs = [
             build_start_doc(acct, amount, tx_id, "CHALLENGE_REQUIRED", "SCA_STEP_UP_REQUIRED", t_start, sample_key),
             build_verify_doc(acct, tx_id, False, "AUTH_FAILED", "SCA_FACTOR_NOT_ISSUED", None, t_verify, sample_key),
@@ -487,6 +646,13 @@ def generate_archetype_sample(
             f"Hi, my name is {name} (account {acct}). Why did my £{amount:.2f} transaction fail verification with AUTH_FAILED?",
             f"Account {acct} ({name}): why did my £{amount:.2f} payment get declined with reason code SCA_FACTOR_NOT_ISSUED?",
             f"I'm {name} (account {acct}). I started a £{amount:.2f} payment and tried to verify it right away—why did it fail?",
+            f"Hello, {name} here (account {acct}). Why did verification fail with SCA_FACTOR_NOT_ISSUED for my £{amount:.2f} payment?",
+            f"Good day, I'm {name} on account {acct}. Why did my £{amount:.2f} verification fail before I selected an authentication method?",
+            f"Hi support, this is {name} ({acct}). Why was my £{amount:.2f} transaction marked AUTH_FAILED during verification?",
+            f"Account {acct} - {name}. Can you explain why my £{amount:.2f} verification failed with SCA_FACTOR_NOT_ISSUED?",
+            f"Why did my £{amount:.2f} verification get rejected for account {acct}? This is {name}.",
+            f"I'm {name} (account {acct}). Why did calling verify on my £{amount:.2f} payment return AUTH_FAILED?",
+            f"Hello, {name} (acct {acct}). What caused reason code SCA_FACTOR_NOT_ISSUED on my £{amount:.2f} transaction?",
         ]
         answer = (
             f"Your £{amount:.2f} transaction on account {acct} required Strong Customer Authentication "
@@ -509,7 +675,7 @@ def generate_archetype_sample(
 
     # 13: Factor issuance fails (HTTP 400) due to unsupported factor
     elif archetype_idx == 13:
-        amount = rng.choice(high_amounts)
+        amount = generate_high_amount(rng)
         bad_factor = rng.choice(INVALID_FACTORS)
         docs = [
             build_start_doc(acct, amount, tx_id, "CHALLENGE_REQUIRED", "SCA_STEP_UP_REQUIRED", t_start, sample_key),
@@ -534,6 +700,13 @@ def generate_archetype_sample(
             f"I'm {name} (account {acct}). Why couldn't I use '{bad_factor}' to authenticate my £{amount:.2f} payment?",
             f"Hi, {name} here (account {acct}). Why did issuing the '{bad_factor}' factor for my £{amount:.2f} transaction fail with a 400 error?",
             f"Account {acct} ({name}): I tried selecting '{bad_factor}' on my £{amount:.2f} payment and got ScaFactorIssueFailed. Why?",
+            f"Hello, this is {name} (account {acct}). Why is '{bad_factor}' not allowed for my £{amount:.2f} authentication?",
+            f"Good day, I'm {name} on account {acct}. Why was my request to issue '{bad_factor}' for £{amount:.2f} rejected with HTTP 400?",
+            f"Hi team, {name} ({acct}) here. Why didn't the system accept '{bad_factor}' as a factor for my £{amount:.2f} transaction?",
+            f"Account {acct} - {name}. Why did my factor issue request for '{bad_factor}' on a £{amount:.2f} payment fail?",
+            f"I'm {name} (account {acct}). Why does it say factor '{bad_factor}' is not valid for my £{amount:.2f} order?",
+            f"Why did ScaFactorIssueFailed 400 happen when I chose '{bad_factor}' for £{amount:.2f}? Account {acct}, {name}.",
+            f"Can someone explain why '{bad_factor}' is unsupported for my £{amount:.2f} payment? {name}, account {acct}.",
         ]
         answer = (
             f"Your £{amount:.2f} transaction on account {acct} requires a step-up challenge "
@@ -555,9 +728,9 @@ def generate_archetype_sample(
 
     # 14: Factor issuance fails (HTTP 400) due to account number mismatch
     elif archetype_idx == 14:
-        amount = rng.choice(high_amounts)
+        amount = generate_high_amount(rng)
         factor = rng.choice(ALL_FACTORS)
-        wrong_acct = str(88_000_000 + sample_idx)
+        wrong_acct = str(mismatch_issue_prefix + archetype_idx * 50_000 + sample_idx + 1)
         docs = [
             build_start_doc(acct, amount, tx_id, "CHALLENGE_REQUIRED", "SCA_STEP_UP_REQUIRED", t_start, sample_key),
             build_search_document(
@@ -581,6 +754,13 @@ def generate_archetype_sample(
             f"Hi, I'm {name} (account {acct}). I tried to request the '{factor}' factor for my £{amount:.2f} transaction, but it was rejected with a 400 error. What went wrong?",
             f"Account {acct} ({name}): why did issuing '{factor}' on my £{amount:.2f} payment fail with 'AccountNumber does not match the transaction'?",
             f"Hello, {name} (account {acct}). Why was my factor issue request for £{amount:.2f} declined with HTTP 400?",
+            f"Good day, I'm {name} on account {acct}. Why did my £{amount:.2f} factor issue request fail with an account number mismatch?",
+            f"Hi support, this is {name} ({acct}). What caused the 400 error when I tried to issue {factor} on my £{amount:.2f} payment?",
+            f"Account {acct} - {name}. Why was my {factor} issue call for £{amount:.2f} rejected with ScaFactorIssueFailed?",
+            f"I'm {name} (account {acct}). Why did issuing {factor} on my £{amount:.2f} order return 400 Bad Request?",
+            f"Hello, {name} here (account {acct}). Why did the API say account number does not match when issuing {factor} for £{amount:.2f}?",
+            f"Why did my £{amount:.2f} factor issue request fail with HTTP 400? This is {name}, account {acct}.",
+            f"Can you tell {name} (account {acct}) why requesting {factor} for my £{amount:.2f} payment threw an account mismatch error?",
         ]
         answer = (
             f"Your £{amount:.2f} transaction was started under account {acct} (status "
@@ -602,8 +782,7 @@ def generate_archetype_sample(
 
     # 15: Start fails (HTTP 400) due to non-positive amount (<= 0.00)
     else:
-        bad_amounts = [0.00, -1.00, -10.50, -25.00, -99.99]
-        amount = rng.choice(bad_amounts)
+        amount = generate_bad_amount(rng)
         docs = [
             build_search_document(
                 event_type="ScaTransactionStartFailed",
@@ -622,6 +801,13 @@ def generate_archetype_sample(
             f"Hi, I'm {name} (account {acct}). Why did starting my SCA transaction for £{amount:.2f} fail immediately?",
             f"Account {acct} ({name}): I tried to start a transaction with amount {amount:.2f} and got HTTP 400 ScaTransactionStartFailed. Why?",
             f"Hello, {name} here (account {acct}). Why was my £{amount:.2f} payment request rejected before authentication even started?",
+            f"Good day, I'm {name} on account {acct}. Why did starting my £{amount:.2f} transaction return 400 'TransactionAmount must be greater than zero'?",
+            f"Hi support, this is {name} ({acct}). Why did my £{amount:.2f} transaction fail to initialize with HTTP 400?",
+            f"Account {acct} - {name}. Why can't I start an SCA transaction with an amount of £{amount:.2f}?",
+            f"I'm {name} (account {acct}). Why did ScaTransactionStartFailed occur when initiating a £{amount:.2f} transaction?",
+            f"Why was my transaction start call for £{amount:.2f} rejected with 400 Bad Request? Account {acct}, {name}.",
+            f"Hello, {name} (account {acct}). Can you explain why my payment attempt for £{amount:.2f} failed at the start step?",
+            f"What went wrong when trying to start a £{amount:.2f} transaction on account {acct}? {name} here.",
         ]
         answer = (
             f"The transaction start request for account {acct} failed with HTTP 400 "
@@ -677,14 +863,20 @@ def main() -> None:
     parser.add_argument(
         "--train-per-archetype",
         type=int,
-        default=15,
-        help="Number of training examples per archetype (16 archetypes total -> default 240 examples).",
+        default=250,
+        help="Number of training examples per archetype (16 archetypes total -> default 250*16 = 4,000 examples).",
     )
     parser.add_argument(
         "--val-per-archetype",
         type=int,
-        default=3,
-        help="Number of validation examples per archetype (16 archetypes total -> default 48 examples).",
+        default=100,
+        help="Number of validation examples per archetype (16 archetypes total -> default 100*16 = 1,600 examples).",
+    )
+    parser.add_argument(
+        "--test-per-archetype",
+        type=int,
+        default=100,
+        help="Number of synthetic test examples per archetype (+ 16 held-out POC goldens -> default 100*16 + 16 = 1,616 examples).",
     )
     parser.add_argument(
         "--seed",
@@ -704,26 +896,39 @@ def main() -> None:
 
     train_records: list[dict[str, Any]] = []
     val_records: list[dict[str, Any]] = []
+    test_records: list[dict[str, Any]] = []
 
     for archetype_idx in range(16):
         for i in range(args.train_per_archetype):
             train_records.append(generate_archetype_sample(archetype_idx, i, "train", rng))
         for j in range(args.val_per_archetype):
             val_records.append(generate_archetype_sample(archetype_idx, j, "val", rng))
+        for k in range(args.test_per_archetype):
+            test_records.append(generate_archetype_sample(archetype_idx, k, "test", rng))
 
     rng.shuffle(train_records)
     rng.shuffle(val_records)
 
     poc_path = Path(__file__).resolve().parent / "golden_dataset_poc.json"
-    test_records = convert_poc_goldens_to_chatml(poc_path)
+    poc_records = convert_poc_goldens_to_chatml(poc_path)
+    test_records.extend(poc_records)
+    rng.shuffle(test_records)
 
-    # Verify zero account/name overlap between train/val and the 16 held-out test records
+    # Verify zero account overlap across all splits
     test_accounts = {r["metadata"]["account_number"] for r in test_records}
     train_accounts = {r["metadata"]["account_number"] for r in train_records}
     val_accounts = {r["metadata"]["account_number"] for r in val_records}
-    assert test_accounts.isdisjoint(train_accounts), "Data leakage detected between test and train!"
-    assert test_accounts.isdisjoint(val_accounts), "Data leakage detected between test and val!"
-    assert train_accounts.isdisjoint(val_accounts), "Overlap detected between train and val!"
+    assert test_accounts.isdisjoint(train_accounts), "Data leakage detected between test and train accounts!"
+    assert test_accounts.isdisjoint(val_accounts), "Data leakage detected between test and val accounts!"
+    assert train_accounts.isdisjoint(val_accounts), "Overlap detected between train and val accounts!"
+
+    # Verify zero customer name leakage across all splits
+    test_names = {r["metadata"]["customer_name"] for r in test_records}
+    train_names = {r["metadata"]["customer_name"] for r in train_records}
+    val_names = {r["metadata"]["customer_name"] for r in val_records}
+    assert test_names.isdisjoint(train_names), "Customer name leakage detected between test and train!"
+    assert test_names.isdisjoint(val_names), "Customer name leakage detected between test and val!"
+    assert train_names.isdisjoint(val_names), "Customer name leakage detected between train and val!"
 
     train_path = args.output_dir / "train_sft.jsonl"
     val_path = args.output_dir / "val_sft.jsonl"
@@ -733,9 +938,9 @@ def main() -> None:
     write_jsonl(val_path, val_records)
     write_jsonl(test_path, test_records)
 
-    print(f"Generated {len(train_records):3d} training examples   -> {train_path}")
-    print(f"Generated {len(val_records):3d} validation examples -> {val_path}")
-    print(f"Exported  {len(test_records):3d} held-out test cases -> {test_path}")
+    print(f"Generated {len(train_records):5d} training examples   -> {train_path}")
+    print(f"Generated {len(val_records):5d} validation examples -> {val_path}")
+    print(f"Generated {len(test_records):5d} test examples       -> {test_path}")
 
 
 if __name__ == "__main__":
