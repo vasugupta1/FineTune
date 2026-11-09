@@ -1,21 +1,22 @@
 from unsloth import FastLanguageModel
 from trl import SFTTrainer, SFTConfig 
+from models import Config
 
-
-
-def _setup_model(model_name:str ) :
+def _setup_model(config: Config):
     model, tokenizer = FastLanguageModel.from_pretrained(
-    model_name="unsloth/Llama-3.1-8B",
-    max_seq_length=2048,
-    load_in_4bit=True,  # Enables QLoRA 4-bit memory reduction
-    fast_inference=False,  # Enable fast vLLM-style inference if needed
+        model_name=config.model_name,
+        max_seq_length=config.max_seq_length,
+        load_in_4bit=config.load_in_4bit,  # Enables QLoRA 4-bit memory reduction
+        fast_inference=config.fast_inference,  # Enable fast vLLM-style inference if needed
     )
     return model, tokenizer
 
-def main() -> None:
-    model, tokenizer = _setup_model(model_name="unsloth/Phi-3.5-mini-instruct-bnb-4bit")
 
+def main() -> None:
+    config = Config.from_env()
     
+    print(f"Loading model: {config.model_name}")
+    model, tokenizer = _setup_model(config=config)
 
 
 if __name__ == "__main__":
