@@ -36,10 +36,17 @@ def sft_config():
         save_steps=50,
         save_total_limit=3,
         load_best_model_at_end=True,
+        metric_for_best_model="eval_loss",
+
+        gradient_checkpointing=True,
+        gradient_checkpointing_kwargs = {"use_reentrant": False }
+        optim="paged_adam_8bit"
     )
 
-def stf_trainer():
-    pass 
+def stf_trainer(model_name: str ):
+    trainer = SFTTrainer(
+        model = model_name
+    )
 
 def training_loop():
     pass 
