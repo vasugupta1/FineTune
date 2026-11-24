@@ -1,22 +1,56 @@
-from unsloth import FastLanguageModel
 from trl import SFTTrainer, SFTConfig 
 from models import Config
+from datasets import load_dataset
 
-def _setup_model(config: Config):
-    model, tokenizer = FastLanguageModel.from_pretrained(
-        model_name=config.model_name,
-        max_seq_length=config.max_seq_length,
-        load_in_4bit=config.load_in_4bit,  # Enables QLoRA 4-bit memory reduction
-        fast_inference=config.fast_inference,  # Enable fast vLLM-style inference if needed
+# def _load_dataset():
+#     def format_prompts(batch):    
+#     dataset = load_dataset("json", data_files= {
+#         "train": "dataset/datasets/sca_dataset/train_sft.jsonl",
+#         "validation": "dataset/datasets/sca_dataset/val_sft.jsonl"
+#     })
+
+def sft_config():
+    return SFTConfig(
+        output_dir="./results/sca-v1",
+        dataset_text_field="text",
+        num_train_epochs=20,
+        per_device_train_batch_size=8,
+        per_device_eval_batch_size=4,
+        gradient_accumulation_steps=8,
+
+        learning_rate=1e-4,
+        lr_scheduler_type="cosine",
+
+        weight_decay=0.05,
+        max_grad_norm=0.3,
+
+        bf16=True ,
+
+        logging_steps=5,
+        logging_first_step=True,
+
+        eval_strategy="steps",
+        eval_steps=5,
+
+        save_strategy="steps",
+        save_steps=50,
+        save_total_limit=3,
+        load_best_model_at_end=True,
     )
-    return model, tokenizer
+
+def stf_trainer():
+    pass 
+
+def training_loop():
+    pass 
+
 
 
 def main() -> None:
     config = Config.from_env()
     
-    print(f"Loading model: {config.model_name}")
-    model, tokenizer = _setup_model(config=config)
+    # print(f"Loading model: {config.model_name}")
+    # model, tokenizer = _setup_model(config=config)
 
 
 if __name__ == "__main__":

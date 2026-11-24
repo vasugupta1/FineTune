@@ -8,9 +8,16 @@ authors = [
 ]
 requires-python = ">=3.10,<3.13"
 dependencies = [
-    "unsloth>=2026.11.3",
-    "torch",
+    "accelerate",
+    "bitsandbytes>=0.50.2",
+    "datasets",
+    "peft",
+    "pydantic",
+    "torch>=2.5",
     "torchvision",
+    "transformers",
+    "triton-rocm; sys_platform == 'linux'",
+    "trl",
 ]
 
 [project.scripts]
@@ -28,4 +35,5 @@ explicit = true
 [tool.uv.sources]
 torch = { index = "pytorch-rocm" }
 torchvision = { index = "pytorch-rocm" }
+triton-rocm = { index = "pytorch-rocm" }
 

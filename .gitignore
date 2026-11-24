@@ -9,9 +9,6 @@ wheels/
 # Virtual environments
 .venv
 
-# Unsloth cache
-unsloth_compiled_cache/
-
 # .NET / C#
 [Bb]in/
 [Oo]bj/
