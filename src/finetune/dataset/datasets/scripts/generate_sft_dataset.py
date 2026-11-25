@@ -835,17 +835,50 @@ def generate_archetype_sample(
     )
 
 
+POC_SCENARIO_TO_ARCHETYPE = {
+    "POC-001": "start_challenge_required",
+    "POC-002": "start_low_value_exempt",
+    "POC-003": "factor_issued_otp",
+    "POC-004": "factor_issued_email",
+    "POC-005": "factor_issued_biometric",
+    "POC-006": "verified_auth_success_otp",
+    "POC-007": "verified_auth_success_email",
+    "POC-008": "verified_auth_success_biometric",
+    "POC-009": "verified_low_value_exempt",
+    "POC-010": "verify_failed_account_mismatch",
+    "POC-011": "verify_failed_unknown_tx_id",
+    "POC-012": "verify_failed_empty_account",
+    "POC-013": "verify_failed_factor_not_issued",
+    "POC-014": "issue_failed_unsupported_factor",
+    "POC-015": "issue_failed_account_mismatch",
+    "POC-016": "start_failed_non_positive_amount",
+}
+
+
 def convert_poc_goldens_to_chatml(poc_path: Path) -> list[dict[str, Any]]:
     """Convert the 16 held-out POC Goldens into the exact same ChatML format for evaluation."""
     goldens = json.loads(poc_path.read_text(encoding="utf-8"))
     records: list[dict[str, Any]] = []
     for golden in goldens:
+        raw_meta = golden.get("additional_metadata", {})
+        scenario_id = raw_meta.get("scenario_id")
+        archetype = raw_meta.get("archetype") or POC_SCENARIO_TO_ARCHETYPE.get(scenario_id, "unknown")
+        normalized_meta = {
+            "archetype": archetype,
+            "account_number": raw_meta["account_number"],
+            "customer_name": raw_meta["customer_name"],
+            "transaction_amount": raw_meta["transaction_amount"],
+            "expected_event_type": raw_meta["expected_event_type"],
+            "expected_http_status": raw_meta["expected_http_status"],
+            "expected_status": raw_meta["expected_status"],
+            "expected_reason_code": raw_meta["expected_reason_code"],
+        }
         records.append(
             make_chatml_record(
                 context_docs=golden["context"],
                 question=golden["input"],
                 answer=golden["expected_output"],
-                metadata=golden.get("additional_metadata", {}),
+                metadata=normalized_meta,
             )
         )
     return records
