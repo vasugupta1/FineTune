@@ -5,7 +5,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 from peft import LoraConfig, TaskType
 import torch
 
-from finetune.metric_callback import ProgressMetricsCallback
+from metric_callback import ProgressMetricsCallback
 
 
 DATASET_DIR = Path(__file__).resolve().parent / "dataset" / "datasets" / "sca_dataset"

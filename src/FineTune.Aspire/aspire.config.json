@@ -1,0 +1,5 @@
+{
+  "appHost": {
+    "path": "FineTune.Aspire.AppHost/FineTune.Aspire.AppHost.csproj"
+  }
+}

@@ -10,7 +10,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" Version="13.6.4" />
     <PackageReference Include="Aspire.Hosting.Python" Version="13.6.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\FineTune.Orchestrator\FineTune.Orchestrator.csproj" />
   </ItemGroup>
 
 </Project>
