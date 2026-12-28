@@ -52,12 +52,12 @@ public partial class HuggingFace : IHuggingFace
         "padding_side"
     ];
 
-    private readonly HttpClient _httpClient;
+    private readonly IHttpClientFactory _httpClientFactory;
     private readonly HFSettings _settings;
 
-    public HuggingFace(HttpClient httpClient, IOptions<HFSettings> options)
+    public HuggingFace(IHttpClientFactory httpClientFactory, IOptions<HFSettings> options)
     {
-        _httpClient = httpClient;
+        _httpClientFactory = httpClientFactory;
         _settings = options.Value;
     }
 
@@ -74,8 +74,10 @@ public partial class HuggingFace : IHuggingFace
         var escapedRevision = EscapePathSegments(effectiveRevision);
         var resolvePrefix = $"{escapedModelPath}/resolve/{escapedRevision}";
 
-        var jinjaTask = FetchFileAsync(_httpClient, $"{resolvePrefix}/chat_template.jinja", normalizedModel, cancellationToken);
-        var configTask = FetchFileAsync(_httpClient, $"{resolvePrefix}/tokenizer_config.json", normalizedModel, cancellationToken);
+        var client = _httpClientFactory.CreateClient(nameof(HuggingFace));
+
+        var jinjaTask = FetchFileAsync(client, $"{resolvePrefix}/chat_template.jinja", normalizedModel, cancellationToken);
+        var configTask = FetchFileAsync(client, $"{resolvePrefix}/tokenizer_config.json", normalizedModel, cancellationToken);
 
         await Task.WhenAll(jinjaTask, configTask);
 
@@ -108,7 +110,7 @@ public partial class HuggingFace : IHuggingFace
         if (string.IsNullOrWhiteSpace(chatTemplate))
         {
             var jsonFallback = await FetchFileAsync(
-                _httpClient,
+                client,
                 $"{resolvePrefix}/chat_template.json",
                 normalizedModel,
                 cancellationToken);

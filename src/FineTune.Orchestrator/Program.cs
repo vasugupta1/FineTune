@@ -33,6 +33,7 @@ builder.Services.AddNpgsqlDataSource(connectionString);
 builder.Services.AddWolverineHttp();
 builder.Host.UseWolverine(opts =>
 {
+    opts.UseRuntimeCompilation();
     opts.PersistMessagesWithPostgresqlUsingDataSourceFromContainer(schemaName: "wolverine")
         .EnableMessageTransport(transport => transport.AutoProvision());
     opts.Policies.UseDurableLocalQueues();
@@ -43,7 +44,7 @@ builder.Services.AddOptions<HFSettings>()
     .ValidateDataAnnotations()
     .ValidateOnStart();
 
-builder.Services.AddHttpClient<IHuggingFace, HuggingFace>(nameof(HuggingFace), (sp, client) =>
+builder.Services.AddHttpClient(nameof(HuggingFace), (sp, client) =>
 {
     var settings = sp.GetRequiredService<IOptions<HFSettings>>().Value;
     client.BaseAddress = new Uri(settings.BaseUrl.TrimEnd('/') + "/");
@@ -56,6 +57,7 @@ builder.Services.AddHttpClient<IHuggingFace, HuggingFace>(nameof(HuggingFace), (
             new AuthenticationHeaderValue("Bearer", settings.Token.Trim());
     }
 });
+builder.Services.AddTransient<IHuggingFace, HuggingFace>();
 
 var app = builder.Build();
 

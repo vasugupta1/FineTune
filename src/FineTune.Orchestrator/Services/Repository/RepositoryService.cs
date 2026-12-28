@@ -2,10 +2,16 @@ using Npgsql;
 
 namespace FineTune.Orchestrator.Services.Repository;
 
+public enum ModelTemplateSource
+{
+    HuggingFace,
+    Custom
+}
+
 public record ModelTemplateRecord(
     Guid Id,
     string BaseModel,
-    string Source,
+    ModelTemplateSource Source,
     string? SourceRevision,
     string ChatTemplate,
     string TokenizerConfigJson,
@@ -22,7 +28,7 @@ public interface IRepositoryService
 
     Task<ModelTemplateRecord> UpsertModelTemplateAsync(
         string baseModel,
-        string source,
+        ModelTemplateSource source,
         string? sourceRevision,
         string chatTemplate,
         string tokenizerConfigJson,
@@ -33,9 +39,10 @@ public interface IRepositoryService
     Task InsertFineTuneJobAsync(
         Guid jobId,
         string baseModel,
-        string datasetPath,
-        string outputDir, 
-        int epochs, 
+        Guid datasetId,
+        Guid templateId,
+        string outputDir,
+        int epochs,
         double learningRate,
         CancellationToken cancellationToken
     );
@@ -73,7 +80,7 @@ public class RepositoryService : IRepositoryService
 
     public async Task<ModelTemplateRecord> UpsertModelTemplateAsync(
         string baseModel,
-        string source,
+        ModelTemplateSource source,
         string? sourceRevision,
         string chatTemplate,
         string tokenizerConfigJson,
@@ -110,7 +117,7 @@ public class RepositoryService : IRepositoryService
 
         cmd.Parameters.AddWithValue(Guid.NewGuid());
         cmd.Parameters.AddWithValue(baseModel);
-        cmd.Parameters.AddWithValue(source);
+        cmd.Parameters.AddWithValue(ToDatabaseSource(source));
         cmd.Parameters.AddWithValue((object?)sourceRevision ?? DBNull.Value);
         cmd.Parameters.AddWithValue(chatTemplate);
         cmd.Parameters.AddWithValue(string.IsNullOrWhiteSpace(tokenizerConfigJson) ? "{}" : tokenizerConfigJson);
@@ -125,7 +132,7 @@ public class RepositoryService : IRepositoryService
         new(
             reader.GetGuid(0),
             reader.GetString(1),
-            reader.GetString(2),
+            ParseDatabaseSource(reader.GetString(2)),
             reader.IsDBNull(3) ? null : reader.GetString(3),
             reader.GetString(4),
             reader.GetString(5),
@@ -133,24 +140,42 @@ public class RepositoryService : IRepositoryService
             reader.GetFieldValue<DateTimeOffset>(7)
         );
 
+    private static string ToDatabaseSource(ModelTemplateSource source) =>
+        source switch
+        {
+            ModelTemplateSource.HuggingFace => "huggingface",
+            ModelTemplateSource.Custom => "custom",
+            _ => throw new ArgumentOutOfRangeException(nameof(source), source, "Unsupported model template source.")
+        };
+
+    private static ModelTemplateSource ParseDatabaseSource(string value) =>
+        value switch
+        {
+            "huggingface" => ModelTemplateSource.HuggingFace,
+            "custom" => ModelTemplateSource.Custom,
+            _ => throw new InvalidOperationException($"Unexpected model_templates.source value '{value}'.")
+        };
+
     public async Task InsertFineTuneJobAsync(
         Guid jobId,
         string baseModel,
-        string datasetPath,
-        string outputDir, 
-        int epochs, 
+        Guid datasetId,
+        Guid templateId,
+        string outputDir,
+        int epochs,
         double learningRate,
         CancellationToken cancellationToken
     )
     {
         await using var cmd = _datasource.CreateCommand("""
-            INSERT INTO finetune_jobs (id, status, base_model, dataset_path, output_dir, hyperparameters)
-            VALUES ($1, 'queued', $2, $3, $4, jsonb_build_object('epochs', $5, 'learningRate', $6))
+            INSERT INTO finetune_jobs (id, status, base_model, dataset_id, template_id, output_dir, hyperparameters)
+            VALUES ($1, 'queued', $2, $3, $4, $5, jsonb_build_object('epochs', $6, 'learningRate', $7))
             """);
 
         cmd.Parameters.AddWithValue(jobId);
         cmd.Parameters.AddWithValue(baseModel);
-        cmd.Parameters.AddWithValue(datasetPath);
+        cmd.Parameters.AddWithValue(datasetId);
+        cmd.Parameters.AddWithValue(templateId);
         cmd.Parameters.AddWithValue(outputDir);
         cmd.Parameters.AddWithValue(epochs);
         cmd.Parameters.AddWithValue(learningRate);

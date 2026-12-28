@@ -13,6 +13,7 @@
     <PackageReference Include="WolverineFx" Version="7.4.3" />
     <PackageReference Include="WolverineFx.Http" Version="7.4.3" />
     <PackageReference Include="WolverineFx.Postgresql" Version="7.4.3" />
+    <PackageReference Include="WolverineFx.RuntimeCompilation" Version="7.4.3" />
   </ItemGroup>
 
 </Project>
