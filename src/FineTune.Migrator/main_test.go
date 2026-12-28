@@ -81,45 +81,85 @@ func TestDbmateEmbeddedMigrations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed reading embedded db/migrations: %v", err)
 	}
-	if len(entries) != 1 {
-		t.Fatalf("expected 1 migration file, got %d", len(entries))
+	if len(entries) != 2 {
+		t.Fatalf("expected 2 migration files, got %d", len(entries))
 	}
 
-	fileName := entries[0].Name()
-	m := dbmate.Migration{
-		FileName: fileName,
-		FilePath: "db/migrations/" + fileName,
-		FS:       migrationsFS,
-		Version:  "20261227170800",
+	expectations := []struct {
+		version      string
+		requiredUp   []string
+		requiredDown []string
+	}{
+		{
+			version: "20261227170800",
+			requiredUp: []string{
+				"CREATE TABLE IF NOT EXISTS finetune_jobs",
+				"id UUID PRIMARY KEY",
+				"status TEXT NOT NULL",
+				"base_model TEXT NOT NULL",
+				"dataset_path TEXT NOT NULL",
+				"output_dir TEXT NOT NULL",
+				"hyperparameters JSONB NOT NULL",
+			},
+			requiredDown: []string{
+				"DROP TABLE IF EXISTS finetune_jobs",
+			},
+		},
+		{
+			version: "20261228110000",
+			requiredUp: []string{
+				"CREATE TABLE datasets",
+				"CREATE TABLE dataset_examples",
+				"CREATE TABLE model_templates",
+				"ALTER TABLE finetune_jobs",
+				"ADD COLUMN dataset_id UUID NOT NULL REFERENCES datasets(id)",
+				"ADD COLUMN template_id UUID NOT NULL REFERENCES model_templates(id)",
+				"CREATE INDEX idx_finetune_jobs_queued_fifo",
+				"CREATE TABLE finetune_job_metrics",
+			},
+			requiredDown: []string{
+				"DROP TABLE IF EXISTS finetune_job_metrics",
+				"DROP TABLE IF EXISTS model_templates",
+				"DROP TABLE IF EXISTS dataset_examples",
+				"DROP TABLE IF EXISTS datasets",
+			},
+		},
 	}
 
-	sections, err := m.Parse()
-	if err != nil {
-		t.Fatalf("dbmate failed parsing migration %s: %v", fileName, err)
-	}
-	if len(sections) != 1 {
-		t.Fatalf("expected 1 migration section, got %d", len(sections))
-	}
-
-	upSQL := sections[0].Up
-	downSQL := sections[0].Down
-
-	requiredUp := []string{
-		"CREATE TABLE IF NOT EXISTS finetune_jobs",
-		"id UUID PRIMARY KEY",
-		"status TEXT NOT NULL",
-		"base_model TEXT NOT NULL",
-		"dataset_path TEXT NOT NULL",
-		"output_dir TEXT NOT NULL",
-		"hyperparameters JSONB NOT NULL",
-	}
-	for _, token := range requiredUp {
-		if !strings.Contains(upSQL, token) {
-			t.Errorf("migrate:up SQL missing expected definition %q", token)
+	for i, exp := range expectations {
+		fileName := entries[i].Name()
+		if !strings.HasPrefix(fileName, exp.version+"_") {
+			t.Fatalf("expected migration %d to start with %s_, got %s", i, exp.version, fileName)
 		}
-	}
 
-	if !strings.Contains(downSQL, "DROP TABLE IF EXISTS finetune_jobs") {
-		t.Errorf("migrate:down SQL missing DROP TABLE statement: %q", downSQL)
+		m := dbmate.Migration{
+			FileName: fileName,
+			FilePath: "db/migrations/" + fileName,
+			FS:       migrationsFS,
+			Version:  exp.version,
+		}
+
+		sections, err := m.Parse()
+		if err != nil {
+			t.Fatalf("dbmate failed parsing migration %s: %v", fileName, err)
+		}
+		if len(sections) != 1 {
+			t.Fatalf("expected 1 migration section in %s, got %d", fileName, len(sections))
+		}
+
+		upSQL := sections[0].Up
+		downSQL := sections[0].Down
+
+		for _, token := range exp.requiredUp {
+			if !strings.Contains(upSQL, token) {
+				t.Errorf("migration %s migrate:up SQL missing expected definition %q", fileName, token)
+			}
+		}
+
+		for _, token := range exp.requiredDown {
+			if !strings.Contains(downSQL, token) {
+				t.Errorf("migration %s migrate:down SQL missing expected statement %q", fileName, token)
+			}
+		}
 	}
 }

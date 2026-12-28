@@ -10,7 +10,7 @@ public record SubmitFinetuneRequest(
     double LearningRate
 );
 
-public record SubmitFinetuneResponse(Guid JobId, string Message );
+public record SubmitFinetuneResponse(Guid JobId, string Message);
 
 public static class SubmitFinetuneEndpoint
 {

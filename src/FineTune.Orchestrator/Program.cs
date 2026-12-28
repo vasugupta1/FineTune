@@ -1,6 +1,9 @@
+using System.Net.Http.Headers;
 using FineTune.Orchestrator.Configuration;
+using FineTune.Orchestrator.Services.Http;
 using FineTune.Orchestrator.Services.Repository;
 using JasperFx;
+using Microsoft.Extensions.Options;
 using Wolverine;
 using Wolverine.Http;
 using Wolverine.Postgresql;
@@ -35,6 +38,24 @@ builder.Host.UseWolverine(opts =>
     opts.Policies.UseDurableLocalQueues();
 });
 builder.Services.AddTransient<IRepositoryService, RepositoryService>();
+builder.Services.AddOptions<HFSettings>()
+    .BindConfiguration(HFSettings.SectionName)
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+
+builder.Services.AddHttpClient<IHuggingFace, HuggingFace>(nameof(HuggingFace), (sp, client) =>
+{
+    var settings = sp.GetRequiredService<IOptions<HFSettings>>().Value;
+    client.BaseAddress = new Uri(settings.BaseUrl.TrimEnd('/') + "/");
+    client.Timeout = TimeSpan.FromSeconds(settings.TimeoutSeconds);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("FineTune.Orchestrator/1.0");
+
+    if (!string.IsNullOrWhiteSpace(settings.Token))
+    {
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", settings.Token.Trim());
+    }
+});
 
 var app = builder.Build();
 
@@ -45,8 +66,8 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
-app.MapGet("/", () => Results.Ok())
-    .WithName("Index");
+app.MapGet("/healthcheck", () => Results.Ok())
+    .WithName("healthcheck");
 
 app.MapWolverineEndpoints();
 
