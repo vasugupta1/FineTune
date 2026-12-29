@@ -11,13 +11,17 @@ dependencies = [
     "accelerate",
     "bitsandbytes>=0.50.2",
     "datasets",
+    "fastapi",
+    "httpx",
     "peft",
+    "psycopg[binary]",
     "pydantic",
     "torch>=2.5",
     "torchvision",
     "transformers",
     "triton-rocm; sys_platform == 'linux'",
     "trl",
+    "uvicorn",
     "wandb>=0.31.2",
 ]
 

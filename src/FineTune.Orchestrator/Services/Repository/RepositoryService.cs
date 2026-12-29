@@ -1,4 +1,5 @@
 using Npgsql;
+using NpgsqlTypes;
 
 namespace FineTune.Orchestrator.Services.Repository;
 
@@ -19,8 +20,49 @@ public record ModelTemplateRecord(
     DateTimeOffset UpdatedAt
 );
 
+public record ParsedDatasetExample(
+    string MessagesJson,
+    string MetadataJson
+);
+
+public record CreateDatasetCommand(
+    string Name,
+    string Version,
+    string? Description,
+    IReadOnlyList<ParsedDatasetExample> Train,
+    IReadOnlyList<ParsedDatasetExample>? Validation = null,
+    IReadOnlyList<ParsedDatasetExample>? Test = null
+);
+
+public record CreatedDatasetRecord(
+    Guid DatasetId,
+    string Name,
+    string Version,
+    Dictionary<string, int> Counts
+);
+
+public sealed class DatasetConflictException : Exception
+{
+    public Guid ExistingDatasetId { get; }
+    public string DatasetName { get; }
+    public string Version { get; }
+
+    public DatasetConflictException(Guid existingDatasetId, string datasetName, string version)
+        : base($"Dataset '{datasetName}' version '{version}' already exists with id '{existingDatasetId}'.")
+    {
+        ExistingDatasetId = existingDatasetId;
+        DatasetName = datasetName;
+        Version = version;
+    }
+}
+
 public interface IRepositoryService
 {
+    Task<CreatedDatasetRecord> CreateDatasetAsync(
+        CreateDatasetCommand command,
+        CancellationToken cancellationToken = default
+    );
+
     Task<ModelTemplateRecord?> GetModelTemplateByBaseModelAsync(
         string baseModel,
         CancellationToken cancellationToken = default
@@ -51,9 +93,103 @@ public interface IRepositoryService
 public class RepositoryService : IRepositoryService
 {
     private readonly NpgsqlDataSource _datasource;
+
     public RepositoryService(NpgsqlDataSource datasource)
     {
         _datasource = datasource;
+    }
+
+    public async Task<CreatedDatasetRecord> CreateDatasetAsync(
+        CreateDatasetCommand command,
+        CancellationToken cancellationToken = default
+    )
+    {
+        await using var conn = await _datasource.OpenConnectionAsync(cancellationToken);
+        await using var tx = await conn.BeginTransactionAsync(cancellationToken);
+
+        await using (var existingCmd = new NpgsqlCommand(
+                         "SELECT id FROM datasets WHERE name = $1 AND version = $2",
+                         conn,
+                         tx))
+        {
+            existingCmd.Parameters.AddWithValue(command.Name);
+            existingCmd.Parameters.AddWithValue(command.Version);
+
+            var existing = await existingCmd.ExecuteScalarAsync(cancellationToken);
+            if (existing is Guid existingId)
+            {
+                throw new DatasetConflictException(existingId, command.Name, command.Version);
+            }
+        }
+
+        var datasetId = Guid.NewGuid();
+
+        await using (var insertDatasetCmd = new NpgsqlCommand(
+                         """
+                         INSERT INTO datasets (id, name, version, description)
+                         VALUES ($1, $2, $3, $4)
+                         """,
+                         conn,
+                         tx))
+        {
+            insertDatasetCmd.Parameters.AddWithValue(datasetId);
+            insertDatasetCmd.Parameters.AddWithValue(command.Name);
+            insertDatasetCmd.Parameters.AddWithValue(command.Version);
+            insertDatasetCmd.Parameters.AddWithValue((object?)command.Description ?? DBNull.Value);
+
+            await insertDatasetCmd.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        var splitMap = new (string SplitName, IReadOnlyList<ParsedDatasetExample>? Examples)[]
+        {
+            ("train", command.Train),
+            ("validation", command.Validation),
+            ("test", command.Test)
+        };
+
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["train"] = 0,
+            ["validation"] = 0,
+            ["test"] = 0
+        };
+
+        await using (var importer = await conn.BeginBinaryImportAsync(
+                         """
+                         COPY dataset_examples (id, dataset_id, split, ordinal, messages, metadata)
+                         FROM STDIN (FORMAT BINARY)
+                         """,
+                         cancellationToken))
+        {
+            foreach (var (splitName, examples) in splitMap)
+            {
+                if (examples is null || examples.Count == 0)
+                {
+                    continue;
+                }
+
+                for (var ordinal = 0; ordinal < examples.Count; ordinal++)
+                {
+                    var example = examples[ordinal];
+
+                    await importer.StartRowAsync(cancellationToken);
+                    await importer.WriteAsync(Guid.NewGuid(), NpgsqlDbType.Uuid, cancellationToken);
+                    await importer.WriteAsync(datasetId, NpgsqlDbType.Uuid, cancellationToken);
+                    await importer.WriteAsync(splitName, NpgsqlDbType.Text, cancellationToken);
+                    await importer.WriteAsync(ordinal, NpgsqlDbType.Integer, cancellationToken);
+                    await importer.WriteAsync(example.MessagesJson, NpgsqlDbType.Jsonb, cancellationToken);
+                    await importer.WriteAsync(example.MetadataJson, NpgsqlDbType.Jsonb, cancellationToken);
+                }
+
+                counts[splitName] = examples.Count;
+            }
+
+            await importer.CompleteAsync(cancellationToken);
+        }
+
+        await tx.CommitAsync(cancellationToken);
+
+        return new CreatedDatasetRecord(datasetId, command.Name, command.Version, counts);
     }
 
     public async Task<ModelTemplateRecord?> GetModelTemplateByBaseModelAsync(
